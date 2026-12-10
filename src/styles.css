@@ -1,0 +1,48 @@
+:root {
+  --bg: #f5f7f4;
+  --card: #ffffff;
+  --text: #1d2a24;
+  --muted: #64736b;
+  --primary: #1f7a4d;
+  --danger: #b3261e;
+  --border: #dfe5e1;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111714; --card: #1a221e; --text: #e6efe9; --muted: #9aaba2; --border: #2b3631; --primary: #4cc38a; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.layout { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+header { display: flex; align-items: center; gap: 12px; }
+h1 { font-size: 1.6rem; margin: 0; }
+.badge { background: #fff4d6; color: #7a5600; border-radius: 999px; padding: 2px 10px; font-size: .8rem; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 20px 0; }
+.stat span { color: var(--muted); font-size: .85rem; display: block; }
+.stat strong { font-size: 1.4rem; }
+.grid { display: grid; grid-template-columns: 320px 1fr; gap: 16px; align-items: start; }
+@media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 10px; }
+input, select { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; background: var(--card); color: var(--text); }
+button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); padding: 8px 12px; }
+button[type='submit'] { background: var(--primary); color: #fff; border: none; width: 100%; }
+button:disabled { opacity: .6; cursor: not-allowed; }
+.tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.tabs button.active { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+.wallet-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.wallet-list button { width: 100%; display: grid; grid-template-columns: 1fr auto; text-align: left; gap: 2px 8px; }
+.wallet-list button small { color: var(--muted); grid-column: 1; }
+.wallet-list button strong { grid-row: 1 / span 2; grid-column: 2; align-self: center; }
+.wallet-list button.active { border-color: var(--primary); }
+.balance { font-size: 2rem; font-weight: 700; margin: 8px 0; }
+.muted { color: var(--muted); }
+.error { color: var(--danger); }
+.ok { color: var(--primary); }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+.num { text-align: right; white-space: nowrap; }
+.credit { color: var(--primary); }
+.debit { color: var(--danger); }
