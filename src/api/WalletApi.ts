@@ -1,4 +1,14 @@
-import type { AmountInput, LedgerCheck, NewWallet, Transaction, TransferInput, Wallet } from '../types';
+import type {
+  AmountInput,
+  AuditEvent,
+  AuditKind,
+  LedgerCheck,
+  NewWallet,
+  RefundInput,
+  Transaction,
+  TransferInput,
+  Wallet,
+} from '../types';
 
 /** Contrat commun à l'API réelle (HTTP) et à l'API simulée (démo, tests). */
 export interface WalletApi {
@@ -9,6 +19,12 @@ export interface WalletApi {
   deposit(walletId: string, input: AmountInput): Promise<Transaction>;
   withdraw(walletId: string, input: AmountInput): Promise<Transaction>;
   transfer(input: TransferInput): Promise<Transaction>;
+  /** Confirme le titulaire : le nom doit correspondre au nom enregistré */
+  verifyWallet(walletId: string, confirmedOwnerName: string): Promise<Wallet>;
+  /** Plafond journalier de sorties ; null supprime le plafond */
+  setDailyLimit(walletId: string, limit: number | null): Promise<Wallet>;
+  refund(transactionId: string, input: RefundInput): Promise<Transaction>;
+  listAudit(filter?: { kind?: AuditKind; limit?: number }): Promise<AuditEvent[]>;
 }
 
 /** Erreur métier renvoyée par l'API (message prêt à afficher). */

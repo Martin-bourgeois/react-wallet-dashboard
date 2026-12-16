@@ -1,34 +1,63 @@
 import { ApiError, HttpWalletApi } from '../api';
 
+type Call = [string, RequestInit & { headers: Record<string, string> }];
+
 function fakeFetch(status: number, body: unknown) {
-  return vi.fn(async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+  const fn = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status }));
+  return { fn, asFetch: fn as unknown as typeof fetch };
 }
 
+const callsOf = (fn: ReturnType<typeof fakeFetch>['fn']) => fn.mock.calls as unknown as Call[];
+
 describe('HttpWalletApi', () => {
+  it('envoie la clé de caisse dans X-Api-Key sur chaque requête', async () => {
+    const { fn, asFetch } = fakeFetch(200, { id: 'w1' });
+    await new HttpWalletApi('/api', 'cle-caisse-2026', asFetch).getWallet('w1');
+    expect(callsOf(fn)[0][1].headers['X-Api-Key']).toBe('cle-caisse-2026');
+  });
+
   it('envoie une Idempotency-Key unique sur chaque opération d’argent', async () => {
-    const fetchFn = fakeFetch(201, { id: 't1' });
-    const api = new HttpWalletApi('/api', fetchFn);
+    const { fn, asFetch } = fakeFetch(201, { id: 't1' });
+    const api = new HttpWalletApi('/api', 'cle-caisse-2026', asFetch);
     await api.deposit('w1', { amount: 500 });
     await api.deposit('w1', { amount: 500 });
-    const calls = (fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls;
-    const keys = calls.map(([, init]) => (init as RequestInit & { headers: Record<string, string> }).headers['Idempotency-Key']);
+    const calls = callsOf(fn);
     expect(calls[0][0]).toBe('/api/wallets/w1/deposits');
-    expect(keys[0]).toBeTruthy();
-    expect(keys[0]).not.toBe(keys[1]);
+    expect(calls[0][1].headers['Idempotency-Key']).toBeTruthy();
+    expect(calls[0][1].headers['Idempotency-Key']).not.toBe(calls[1][1].headers['Idempotency-Key']);
   });
 
   it('ne met pas de clé d’idempotence sur les lectures', async () => {
-    const fetchFn = fakeFetch(200, { id: 'w1' });
-    await new HttpWalletApi('/api', fetchFn).getWallet('w1');
-    const [, init] = (fetchFn as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect((init as { headers: Record<string, string> }).headers['Idempotency-Key']).toBeUndefined();
+    const { fn, asFetch } = fakeFetch(200, { id: 'w1' });
+    await new HttpWalletApi('/api', 'cle-caisse-2026', asFetch).getWallet('w1');
+    expect(callsOf(fn)[0][1].headers['Idempotency-Key']).toBeUndefined();
+  });
+
+  it('envoie la confirmation d’identité, le plafond et le remboursement sur les bonnes routes', async () => {
+    const { fn, asFetch } = fakeFetch(201, { id: 'x' });
+    const api = new HttpWalletApi('/api', 'cle-caisse-2026', asFetch);
+    await api.verifyWallet('w1', 'Awa Dossou');
+    await api.setDailyLimit('w1', 250000);
+    await api.refund('t1', { amount: 2000 });
+    const [verify, limit, refund] = callsOf(fn);
+    expect(verify[0]).toBe('/api/wallets/w1/verification');
+    expect(JSON.parse(verify[1].body as string)).toEqual({ ownerName: 'Awa Dossou' });
+    expect(limit[0]).toBe('/api/wallets/w1/daily-limit');
+    expect(limit[1].method).toBe('PUT');
+    expect(refund[0]).toBe('/api/transactions/t1/refunds');
+    expect(refund[1].headers['Idempotency-Key']).toBeTruthy();
   });
 
   it('transforme les erreurs de validation NestJS en message lisible', async () => {
-    const api = new HttpWalletApi('/api', fakeFetch(400, { message: ['amount must be an integer', 'amount must not be less than 1'] }));
+    const api = new HttpWalletApi('/api', 'cle-caisse-2026', fakeFetch(400, { message: ['amount must be an integer', 'amount must not be less than 1'] }).asFetch);
     const err = await api.withdraw('w1', { amount: 0 }).catch((e) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(400);
     expect(err.message).toBe('amount must be an integer · amount must not be less than 1');
+  });
+
+  it('signale une clé refusée (401) par un message de reconnexion', async () => {
+    const api = new HttpWalletApi('/api', 'mauvaise-cle', fakeFetch(401, { message: 'Unauthorized' }).asFetch);
+    await expect(api.listAudit()).rejects.toMatchObject({ status: 401, message: expect.stringContaining('Reconnectez-vous') });
   });
 });

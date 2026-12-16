@@ -45,7 +45,7 @@ export function OperationForm({ wallet, others, onSubmit }: Props) {
   return (
     <form className="card" onSubmit={submit} aria-label="Nouvelle opération">
       <h3>Nouvelle opération</h3>
-      <div className="tabs" role="tablist">
+      <div className="segmented" role="tablist">
         {(Object.keys(LABELS) as Operation[]).map((key) => (
           <button
             key={key}
@@ -70,7 +70,7 @@ export function OperationForm({ wallet, others, onSubmit }: Props) {
             <option value="">— choisir —</option>
             {others.map((w) => (
               <option key={w.id} value={w.id}>
-                {w.ownerName} ({w.phone})
+                {w.ownerName} ({w.phone}){w.verifiedAt ? '' : ' · non vérifié'}
               </option>
             ))}
           </select>
@@ -81,7 +81,7 @@ export function OperationForm({ wallet, others, onSubmit }: Props) {
         <input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="MTN-MOMO-123456" />
       </label>
       {error && <p role="alert" className="error">{error}</p>}
-      <button type="submit" disabled={busy || wallet.status !== 'ACTIVE'}>
+      <button type="submit" className="primary" disabled={busy || wallet.status !== 'ACTIVE'}>
         {busy ? 'Envoi…' : `Valider le ${LABELS[op].toLowerCase()}`}
       </button>
     </form>

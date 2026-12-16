@@ -41,7 +41,7 @@ export function CreateWalletForm({ onCreate }: Props) {
         <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" />
       </label>
       {error && <p role="alert" className="error">{error}</p>}
-      <button type="submit" disabled={busy}>
+      <button type="submit" className="primary" disabled={busy}>
         {busy ? 'Création…' : 'Créer le portefeuille'}
       </button>
     </form>

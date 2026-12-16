@@ -12,14 +12,15 @@ Il fonctionne aussi **seul, en mode démo**, avec une API simulée en mémoire :
 
 ## Ce que montre ce projet
 
-- **Une interface métier claire** : synthèse de l'encours, liste des portefeuilles, détail, formulaire d'opérations par onglets, historique avec contreparties.
+- **Une interface de caisse** : navigation latérale, synthèse (portefeuilles, identités vérifiées, encours), liste des portefeuilles avec leur état d'identité, détail avec opérations, contrôles et historique.
+- **Les contrôles de la coopérative** : confirmation du nom du titulaire avant tout paiement, plafond journalier de sorties, remboursement total ou partiel d'un transfert depuis l'historique, et journal des contrôles automatiques.
 - **Une couche API typée et interchangeable** : un contrat `WalletApi` unique, implémenté par `HttpWalletApi` (vraie API) et `MockWalletApi` (démo et tests).
 - **Les bons réflexes sur l'argent** :
   - montants entiers en XOF (pas de centimes, pas d'erreurs d'arrondi) ;
   - une `Idempotency-Key` générée pour chaque dépôt, retrait ou transfert, pour qu'une requête rejouée (double clic, réseau instable) ne débite jamais deux fois ;
   - vérification affichée du solde par rapport au grand livre.
 - **Des erreurs lisibles** : les erreurs de validation NestJS sont traduites en messages affichables (solde insuffisant, numéro invalide…).
-- **Des tests** : 17 tests Vitest + Testing Library (règles métier, client HTTP, parcours utilisateur).
+- **Des tests** : 30 tests Vitest + Testing Library (règles métier, client HTTP, connexion, parcours utilisateur).
 
 ## Démarrer
 
@@ -35,6 +36,8 @@ cp .env.example .env.local
 # dans .env.local : VITE_API_URL=/api
 npm run dev          # /api est redirigé vers http://localhost:3000 par le proxy Vite
 ```
+
+Au premier accès, l'écran de connexion demande la clé de caisse (rôle `treasurer` côté API). Elle reste dans l'onglet du navigateur (`sessionStorage`) et n'est jamais figée dans le build.
 
 ## Scripts
 
