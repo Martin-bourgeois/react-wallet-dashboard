@@ -45,7 +45,7 @@ export function WalletDetail({ wallet, ledger, history, others, names, onOperati
 
       <div className="detail-grid">
         <OperationForm wallet={wallet} others={others} onSubmit={onOperation} />
-        <ControlsCard wallet={wallet} onVerify={onVerify} onSetLimit={onSetLimit} />
+        <ControlsCard key={wallet.id} wallet={wallet} onVerify={onVerify} onSetLimit={onSetLimit} />
       </div>
 
       <article className="card">

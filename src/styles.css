@@ -121,7 +121,7 @@ button.ghost { background: transparent; border-color: transparent; color: var(--
 button.ghost:hover:not(:disabled) { color: var(--foreground); background: var(--muted); }
 .small-button { font-size: 0.8rem; padding: 4px 8px; white-space: nowrap; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.actions button.primary { width: auto; }
+.actions button.primary { width: auto; flex: 1 1 auto; }
 
 .segmented { display: inline-flex; background: var(--muted); border-radius: 8px; padding: 3px; gap: 2px; margin-bottom: 14px; }
 .segmented button { border: 0; background: transparent; padding: 5px 12px; color: var(--muted-foreground); }
