@@ -1,4 +1,4 @@
-export type View = 'wallets' | 'controls';
+export type View = 'wallets' | 'controls' | 'pilotage';
 
 interface Props {
   view: View;
@@ -10,6 +10,7 @@ interface Props {
 const ITEMS: { view: View; label: string }[] = [
   { view: 'wallets', label: 'Portefeuilles' },
   { view: 'controls', label: 'Journal des contrôles' },
+  { view: 'pilotage', label: 'Pilotage' },
 ];
 
 export function Sidebar({ view, onChange, demo, onSignOut }: Props) {

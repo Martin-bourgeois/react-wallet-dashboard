@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { WalletApi } from './api';
 import { AuditView } from './components/AuditView';
 import { CreateWalletForm } from './components/CreateWalletForm';
+import { PilotageView } from './components/PilotageView';
 import { Sidebar, type View } from './components/Sidebar';
 import { WalletDetail } from './components/WalletDetail';
 import { WalletList } from './components/WalletList';
@@ -21,6 +22,7 @@ interface Props {
 const VIEW_TITLES: Record<View, string> = {
   wallets: 'Portefeuilles',
   controls: 'Journal des contrôles',
+  pilotage: 'Pilotage',
 };
 
 export default function App({ api, demo = false, initialIds, onSignOut }: Props) {
@@ -31,6 +33,7 @@ export default function App({ api, demo = false, initialIds, onSignOut }: Props)
   const [history, setHistory] = useState<Transaction[]>([]);
   const [ledger, setLedger] = useState<LedgerCheck | null>(null);
   const [audit, setAudit] = useState<AuditEvent[]>([]);
+  const [activity, setActivity] = useState<Transaction[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const refreshWallets = useCallback(async () => {
@@ -54,6 +57,12 @@ export default function App({ api, demo = false, initialIds, onSignOut }: Props)
     setAudit(await api.listAudit({ limit: 200 }));
   }, [api]);
 
+  /** Opérations de tous les portefeuilles, pour le pilotage. Un portefeuille en erreur n'arrête pas les autres. */
+  const refreshActivity = useCallback(async () => {
+    const results = await Promise.allSettled(ids.map((id) => api.getTransactions(id)));
+    setActivity(results.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])));
+  }, [api, ids]);
+
   useEffect(() => {
     saveIds(ids);
     void refreshWallets();
@@ -64,8 +73,9 @@ export default function App({ api, demo = false, initialIds, onSignOut }: Props)
   }, [refreshSelected]);
 
   useEffect(() => {
-    if (view === 'controls') void refreshAudit();
-  }, [view, refreshAudit]);
+    if (view === 'controls' || view === 'pilotage') void refreshAudit();
+    if (view === 'pilotage') void refreshActivity();
+  }, [view, refreshAudit, refreshActivity]);
 
   const all = useMemo(() => [...wallets.values()], [wallets]);
   const total = useMemo(() => all.reduce((s, w) => s + w.balance, 0), [all]);
@@ -176,8 +186,10 @@ export default function App({ api, demo = false, initialIds, onSignOut }: Props)
               </section>
             </div>
           </>
-        ) : (
+        ) : view === 'controls' ? (
           <AuditView events={audit} names={wallets} onRefresh={refreshAudit} />
+        ) : (
+          <PilotageView transactions={activity} audit={audit} />
         )}
       </div>
     </div>

@@ -124,6 +124,43 @@ describe('App', () => {
     expect(within(journal).getByText('Identité refusée')).toBeInTheDocument();
   });
 
+  it('affiche le pilotage : montant payé, nombre de paiements et taux de refus', async () => {
+    const { user } = renderApp();
+    await createWallet(user, 'Aïcha Dossou', '+2290197000010');
+    const controls = screen.getByRole('region', { name: 'Contrôles du portefeuille' });
+    await user.type(within(controls).getByLabelText('Nom sur la pièce d’identité'), 'Aïcha Dossou');
+    await user.click(within(controls).getByRole('button', { name: 'Confirmer l’identité' }));
+    await within(controls).findByRole('status');
+    const op = screen.getByRole('form', { name: 'Nouvelle opération' });
+    await user.type(within(op).getByLabelText('Montant (F CFA)'), '20000');
+    await user.click(within(op).getByRole('button', { name: 'Valider le dépôt' }));
+    await waitFor(() => expect(screen.getByTestId('balance')).toHaveTextContent('20 000 F CFA'));
+
+    await createWallet(user, 'Koffi Mensah', '+2290197000011');
+    const koffiControls = screen.getByRole('region', { name: 'Contrôles du portefeuille' });
+    await user.type(within(koffiControls).getByLabelText('Nom sur la pièce d’identité'), 'Koffi Mensah');
+    await user.click(within(koffiControls).getByRole('button', { name: 'Confirmer l’identité' }));
+    await within(koffiControls).findByRole('status');
+
+    await selectWallet(user, 'Aïcha Dossou');
+    const transferForm = screen.getByRole('form', { name: 'Nouvelle opération' });
+    await user.click(within(transferForm).getByRole('tab', { name: 'Transfert' }));
+    await user.type(within(transferForm).getByLabelText('Montant (F CFA)'), '2500');
+    await user.selectOptions(
+      within(transferForm).getByLabelText('Destinataire'),
+      screen.getByRole('option', { name: /Koffi Mensah/ }),
+    );
+    await user.click(within(transferForm).getByRole('button', { name: 'Valider le transfert' }));
+    await waitFor(() => expect(screen.getByTestId('balance')).toHaveTextContent('17 500 F CFA'));
+
+    await user.click(screen.getByRole('button', { name: 'Pilotage' }));
+    const stats = await screen.findByRole('region', { name: 'Indicateurs de la semaine' });
+    await waitFor(() => expect(within(stats).getByText('2 500 F CFA')).toBeInTheDocument());
+    expect(within(stats).getByText('Taux de refus')).toBeInTheDocument();
+    expect(within(stats).getByText('0 %')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Paiements par jour' })).toBeInTheDocument();
+  });
+
   it('rembourse un transfert depuis l’historique et met à jour les soldes', async () => {
     const { user } = renderApp();
     await createWallet(user, 'Aïcha Dossou', '+2290197000006');
