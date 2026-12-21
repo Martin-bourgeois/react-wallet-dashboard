@@ -48,9 +48,13 @@ export function useDashboardData({ api, ids, selected, view }: Options) {
   const refreshDetail = useCallback(async () => {
     if (!selected) return;
     const run = ++runs.current.detail;
-    const [history, ledger] = await Promise.all([api.getTransactions(selected), api.checkLedger(selected)]);
-    if (run !== runs.current.detail) return;
-    setDetail({ walletId: selected, history, ledger });
+    try {
+      const [history, ledger] = await Promise.all([api.getTransactions(selected), api.checkLedger(selected)]);
+      if (run !== runs.current.detail) return;
+      setDetail({ walletId: selected, history, ledger });
+    } catch (err) {
+      if (run === runs.current.detail) setLoadError((err as Error).message);
+    }
   }, [api, selected]);
 
   const refreshAudit = useCallback(async () => {
