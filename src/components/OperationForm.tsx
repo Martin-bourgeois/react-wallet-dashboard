@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { IdempotencyKeys } from '../api/idempotency';
 import { parseAmount } from '../format';
 import type { Wallet } from '../types';
 
@@ -7,7 +8,13 @@ export type Operation = 'deposit' | 'withdraw' | 'transfer';
 interface Props {
   wallet: Wallet;
   others: Wallet[];
-  onSubmit: (op: Operation, amount: number, reference: string, toWalletId?: string) => Promise<void>;
+  onSubmit: (
+    op: Operation,
+    amount: number,
+    reference: string,
+    toWalletId: string | undefined,
+    idempotencyKey: string,
+  ) => Promise<void>;
 }
 
 const LABELS: Record<Operation, string> = {
@@ -23,16 +30,21 @@ export function OperationForm({ wallet, others, onSubmit }: Props) {
   const [to, setTo] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Une clé par saisie : une relance après erreur réutilise la même clé, une modification en crée une autre */
+  const keys = useRef(new IdempotencyKeys());
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     const value = parseAmount(amount);
     if (value === null) return setError('Montant invalide : un entier entre 1 et 10 000 000 F CFA.');
     if (op === 'transfer' && !to) return setError('Choisissez le portefeuille destinataire.');
+    const target = op === 'transfer' ? to : undefined;
+    const idempotencyKey = keys.current.keyFor([op, value, reference.trim(), target ?? ''].join('|'));
     setBusy(true);
     setError(null);
     try {
-      await onSubmit(op, value, reference.trim(), op === 'transfer' ? to : undefined);
+      await onSubmit(op, value, reference.trim(), target, idempotencyKey);
+      keys.current.reset();
       setAmount('');
       setReference('');
     } catch (err) {

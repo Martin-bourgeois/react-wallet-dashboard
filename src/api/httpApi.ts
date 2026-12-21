@@ -9,7 +9,7 @@ import type {
   TransferInput,
   Wallet,
 } from '../types';
-import { ApiError, newIdempotencyKey, type WalletApi } from './WalletApi';
+import { ApiError, type WalletApi } from './WalletApi';
 
 type FetchLike = typeof fetch;
 
@@ -21,9 +21,9 @@ export class HttpWalletApi implements WalletApi {
     private readonly fetchFn: FetchLike = (...args) => fetch(...args),
   ) {}
 
-  private async request<T>(path: string, init: RequestInit = {}, idempotent = false): Promise<T> {
+  private async request<T>(path: string, init: RequestInit = {}, idempotencyKey?: string): Promise<T> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Api-Key': this.apiKey };
-    if (idempotent) headers['Idempotency-Key'] = newIdempotencyKey();
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
 
     const res = await this.fetchFn(`${this.baseUrl}${path}`, { ...init, headers });
     const body = await res.json().catch(() => null);
@@ -50,14 +50,22 @@ export class HttpWalletApi implements WalletApi {
   checkLedger(id: string) {
     return this.request<LedgerCheck>(`/wallets/${id}/ledger-balance`);
   }
-  deposit(walletId: string, input: AmountInput) {
-    return this.request<Transaction>(`/wallets/${walletId}/deposits`, { method: 'POST', body: JSON.stringify(input) }, true);
+  deposit(walletId: string, input: AmountInput, idempotencyKey: string) {
+    return this.request<Transaction>(
+      `/wallets/${walletId}/deposits`,
+      { method: 'POST', body: JSON.stringify(input) },
+      idempotencyKey,
+    );
   }
-  withdraw(walletId: string, input: AmountInput) {
-    return this.request<Transaction>(`/wallets/${walletId}/withdrawals`, { method: 'POST', body: JSON.stringify(input) }, true);
+  withdraw(walletId: string, input: AmountInput, idempotencyKey: string) {
+    return this.request<Transaction>(
+      `/wallets/${walletId}/withdrawals`,
+      { method: 'POST', body: JSON.stringify(input) },
+      idempotencyKey,
+    );
   }
-  transfer(input: TransferInput) {
-    return this.request<Transaction>('/transfers', { method: 'POST', body: JSON.stringify(input) }, true);
+  transfer(input: TransferInput, idempotencyKey: string) {
+    return this.request<Transaction>('/transfers', { method: 'POST', body: JSON.stringify(input) }, idempotencyKey);
   }
   verifyWallet(walletId: string, confirmedOwnerName: string) {
     return this.request<Wallet>(`/wallets/${walletId}/verification`, {
@@ -68,8 +76,12 @@ export class HttpWalletApi implements WalletApi {
   setDailyLimit(walletId: string, limit: number | null) {
     return this.request<Wallet>(`/wallets/${walletId}/daily-limit`, { method: 'PUT', body: JSON.stringify({ limit }) });
   }
-  refund(transactionId: string, input: RefundInput) {
-    return this.request<Transaction>(`/transactions/${transactionId}/refunds`, { method: 'POST', body: JSON.stringify(input) }, true);
+  refund(transactionId: string, input: RefundInput, idempotencyKey: string) {
+    return this.request<Transaction>(
+      `/transactions/${transactionId}/refunds`,
+      { method: 'POST', body: JSON.stringify(input) },
+      idempotencyKey,
+    );
   }
   listAudit(filter: { kind?: AuditKind; limit?: number } = {}) {
     const params = new URLSearchParams();

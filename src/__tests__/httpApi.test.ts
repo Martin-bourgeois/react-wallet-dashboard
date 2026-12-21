@@ -1,5 +1,9 @@
 import { ApiError, HttpWalletApi } from '../api';
 
+/** Clé d'idempotence fraîche pour chaque appel de test */
+let keySeq = 0;
+const k = () => `cle-test-${++keySeq}`;
+
 type Call = [string, RequestInit & { headers: Record<string, string> }];
 
 function fakeFetch(status: number, body: unknown) {
@@ -19,8 +23,8 @@ describe('HttpWalletApi', () => {
   it('envoie une Idempotency-Key unique sur chaque opération d’argent', async () => {
     const { fn, asFetch } = fakeFetch(201, { id: 't1' });
     const api = new HttpWalletApi('/api', 'cle-caisse-2026', asFetch);
-    await api.deposit('w1', { amount: 500 });
-    await api.deposit('w1', { amount: 500 });
+    await api.deposit('w1', { amount: 500 }, k());
+    await api.deposit('w1', { amount: 500 }, k());
     const calls = callsOf(fn);
     expect(calls[0][0]).toBe('/api/wallets/w1/deposits');
     expect(calls[0][1].headers['Idempotency-Key']).toBeTruthy();
@@ -38,7 +42,7 @@ describe('HttpWalletApi', () => {
     const api = new HttpWalletApi('/api', 'cle-caisse-2026', asFetch);
     await api.verifyWallet('w1', 'Awa Dossou');
     await api.setDailyLimit('w1', 250000);
-    await api.refund('t1', { amount: 2000 });
+    await api.refund('t1', { amount: 2000 }, k());
     const [verify, limit, refund] = callsOf(fn);
     expect(verify[0]).toBe('/api/wallets/w1/verification');
     expect(JSON.parse(verify[1].body as string)).toEqual({ ownerName: 'Awa Dossou' });
@@ -50,7 +54,7 @@ describe('HttpWalletApi', () => {
 
   it('transforme les erreurs de validation NestJS en message lisible', async () => {
     const api = new HttpWalletApi('/api', 'cle-caisse-2026', fakeFetch(400, { message: ['amount must be an integer', 'amount must not be less than 1'] }).asFetch);
-    const err = await api.withdraw('w1', { amount: 0 }).catch((e) => e);
+    const err = await api.withdraw('w1', { amount: 0 }, k()).catch((e) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(400);
     expect(err.message).toBe('amount must be an integer · amount must not be less than 1');
@@ -59,5 +63,15 @@ describe('HttpWalletApi', () => {
   it('signale une clé refusée (401) par un message de reconnexion', async () => {
     const api = new HttpWalletApi('/api', 'mauvaise-cle', fakeFetch(401, { message: 'Unauthorized' }).asFetch);
     await expect(api.listAudit()).rejects.toMatchObject({ status: 401, message: expect.stringContaining('Reconnectez-vous') });
+  });
+
+  it('transmet la clé fournie par l’appelant, telle quelle, pour une relance de la même saisie', async () => {
+    const { fn, asFetch } = fakeFetch(201, { id: 't1' });
+    const api = new HttpWalletApi('/api', 'cle-caisse-2026', asFetch);
+    await api.transfer({ fromWalletId: 'a', toWalletId: 'b', amount: 500 }, 'cle-saisie-1');
+    await api.transfer({ fromWalletId: 'a', toWalletId: 'b', amount: 500 }, 'cle-saisie-1');
+    const [first, second] = callsOf(fn);
+    expect(first[1].headers['Idempotency-Key']).toBe('cle-saisie-1');
+    expect(second[1].headers['Idempotency-Key']).toBe('cle-saisie-1');
   });
 });

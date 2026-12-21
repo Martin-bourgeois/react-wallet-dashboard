@@ -33,6 +33,8 @@ export class MockWalletApi implements WalletApi {
   private audit: AuditEvent[] = [];
   /** Sorties du jour par portefeuille (jour UTC), pour le plafond */
   private outflows = new Map<string, { day: string; amount: number }>();
+  /** Opérations par clé d'idempotence, comme la contrainte UNIQUE de l'API */
+  private operations = new Map<string, { signature: string; result: Promise<Transaction> }>();
 
   constructor(private readonly latencyMs = 0) {}
 
@@ -111,6 +113,27 @@ export class MockWalletApi implements WalletApi {
     w.updatedAt = new Date().toISOString();
   }
 
+  /**
+   * Même règle que l'API : une clé déjà utilisée rejoue le résultat initial, une clé utilisée
+   * pour une autre opération est refusée (409), et une opération qui échoue libère sa clé.
+   */
+  private once(key: string, signature: string, run: () => Promise<Transaction>): Promise<Transaction> {
+    const known = this.operations.get(key);
+    if (known) {
+      if (known.signature !== signature) {
+        return Promise.reject(new ApiError('Cette clé d’idempotence a déjà été utilisée pour une autre opération', 409));
+      }
+      return known.result.then((tx) => ({ ...tx }));
+    }
+    const result = run();
+    const entry = { signature, result };
+    this.operations.set(key, entry);
+    result.catch(() => {
+      if (this.operations.get(key) === entry) this.operations.delete(key);
+    });
+    return result.then((tx) => ({ ...tx }));
+  }
+
   /** Utilitaire de démo/test : geler un portefeuille. */
   freeze(id: string) {
     this.find(id).status = 'FROZEN';
@@ -186,7 +209,13 @@ export class MockWalletApi implements WalletApi {
     return { walletId: id, cachedBalance: w.balance, ledgerBalance: ledger, consistent: ledger === w.balance };
   }
 
-  async deposit(walletId: string, input: AmountInput) {
+  deposit(walletId: string, input: AmountInput, idempotencyKey: string) {
+    return this.once(idempotencyKey, `deposit|${walletId}|${input.amount}|${input.reference ?? ''}`, () =>
+      this.runDeposit(walletId, input),
+    );
+  }
+
+  private async runDeposit(walletId: string, input: AmountInput) {
     await this.tick();
     this.assertAmount(input);
     const w = this.find(walletId);
@@ -195,7 +224,13 @@ export class MockWalletApi implements WalletApi {
     return { ...this.record({ type: 'DEPOSIT', amount: input.amount, fromWalletId: null, toWalletId: walletId, reference: input.reference ?? null }) };
   }
 
-  async withdraw(walletId: string, input: AmountInput) {
+  withdraw(walletId: string, input: AmountInput, idempotencyKey: string) {
+    return this.once(idempotencyKey, `withdraw|${walletId}|${input.amount}|${input.reference ?? ''}`, () =>
+      this.runWithdraw(walletId, input),
+    );
+  }
+
+  private async runWithdraw(walletId: string, input: AmountInput) {
     await this.tick();
     this.assertAmount(input);
     const w = this.find(walletId);
@@ -207,7 +242,12 @@ export class MockWalletApi implements WalletApi {
     return { ...this.record({ type: 'WITHDRAWAL', amount: input.amount, fromWalletId: walletId, toWalletId: null, reference: input.reference ?? null }) };
   }
 
-  async transfer(input: TransferInput) {
+  transfer(input: TransferInput, idempotencyKey: string) {
+    const signature = `transfer|${input.fromWalletId}|${input.toWalletId}|${input.amount}|${input.reference ?? ''}`;
+    return this.once(idempotencyKey, signature, () => this.runTransfer(input));
+  }
+
+  private async runTransfer(input: TransferInput) {
     await this.tick();
     this.assertAmount(input);
     if (input.fromWalletId === input.toWalletId) throw new ApiError('Impossible de transférer vers le même portefeuille', 400);
@@ -223,7 +263,12 @@ export class MockWalletApi implements WalletApi {
     return { ...this.record({ type: 'TRANSFER', amount: input.amount, fromWalletId: from.id, toWalletId: to.id, reference: input.reference ?? null }) };
   }
 
-  async refund(transactionId: string, input: RefundInput): Promise<Transaction> {
+  refund(transactionId: string, input: RefundInput, idempotencyKey: string): Promise<Transaction> {
+    const signature = `refund|${transactionId}|${input.amount ?? 'reste'}|${input.reference ?? ''}`;
+    return this.once(idempotencyKey, signature, () => this.runRefund(transactionId, input));
+  }
+
+  private async runRefund(transactionId: string, input: RefundInput): Promise<Transaction> {
     await this.tick();
     const original = this.transactions.find((t) => t.id === transactionId);
     if (!original) throw new ApiError('Opération introuvable', 404);

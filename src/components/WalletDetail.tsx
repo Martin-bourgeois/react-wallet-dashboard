@@ -11,10 +11,16 @@ interface Props {
   history: Transaction[];
   others: Wallet[];
   names: Map<string, Wallet>;
-  onOperation: (op: Operation, amount: number, reference: string, toWalletId?: string) => Promise<void>;
+  onOperation: (
+    op: Operation,
+    amount: number,
+    reference: string,
+    toWalletId: string | undefined,
+    idempotencyKey: string,
+  ) => Promise<void>;
   onVerify: (ownerName: string) => Promise<void>;
   onSetLimit: (limit: number | null) => Promise<void>;
-  onRefund: (transaction: Transaction, input: RefundInput) => Promise<void>;
+  onRefund: (transaction: Transaction, input: RefundInput, idempotencyKey: string) => Promise<void>;
 }
 
 export function WalletDetail({ wallet, ledger, history, others, names, onOperation, onVerify, onSetLimit, onRefund }: Props) {

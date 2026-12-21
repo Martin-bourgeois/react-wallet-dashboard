@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { WalletApi } from './api';
 import { AuditView } from './components/AuditView';
 import { CreateWalletForm } from './components/CreateWalletForm';
@@ -6,10 +6,11 @@ import { PilotageView } from './components/PilotageView';
 import { Sidebar, type View } from './components/Sidebar';
 import { WalletDetail } from './components/WalletDetail';
 import { WalletList } from './components/WalletList';
-import { formatXof } from './format';
-import { loadIds, saveIds } from './storage';
-import type { AuditEvent, LedgerCheck, NewWallet, RefundInput, Transaction, Wallet } from './types';
 import type { Operation } from './components/OperationForm';
+import { useDashboardData } from './hooks/useDashboardData';
+import { formatXof } from './format';
+import { loadIds } from './storage';
+import type { NewWallet, RefundInput, Transaction } from './types';
 
 interface Props {
   api: WalletApi;
@@ -28,56 +29,11 @@ const VIEW_TITLES: Record<View, string> = {
 export default function App({ api, demo = false, initialIds, onSignOut }: Props) {
   const [view, setView] = useState<View>('wallets');
   const [ids, setIds] = useState<string[]>(() => initialIds ?? loadIds());
-  const [wallets, setWallets] = useState<Map<string, Wallet>>(new Map());
   const [selected, setSelected] = useState<string | null>(null);
-  const [history, setHistory] = useState<Transaction[]>([]);
-  const [ledger, setLedger] = useState<LedgerCheck | null>(null);
-  const [audit, setAudit] = useState<AuditEvent[]>([]);
-  const [activity, setActivity] = useState<Transaction[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const refreshWallets = useCallback(async () => {
-    const results = await Promise.allSettled(ids.map((id) => api.getWallet(id)));
-    const map = new Map<string, Wallet>();
-    results.forEach((r) => r.status === 'fulfilled' && map.set(r.value.id, r.value));
-    setWallets(map);
-    setLoadError(
-      results.some((r) => r.status === 'rejected') ? "Certains portefeuilles enregistrés sont introuvables sur l'API." : null,
-    );
-  }, [api, ids]);
+  const data = useDashboardData({ api, ids, selected, view });
+  const { wallets, all, detail, audit, activity, loadError, refreshAll } = data;
 
-  const refreshSelected = useCallback(async () => {
-    if (!selected) return;
-    const [tx, check] = await Promise.all([api.getTransactions(selected), api.checkLedger(selected)]);
-    setHistory(tx);
-    setLedger(check);
-  }, [api, selected]);
-
-  const refreshAudit = useCallback(async () => {
-    setAudit(await api.listAudit({ limit: 200 }));
-  }, [api]);
-
-  /** Opérations de tous les portefeuilles, pour le pilotage. Un portefeuille en erreur n'arrête pas les autres. */
-  const refreshActivity = useCallback(async () => {
-    const results = await Promise.allSettled(ids.map((id) => api.getTransactions(id)));
-    setActivity(results.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])));
-  }, [api, ids]);
-
-  useEffect(() => {
-    saveIds(ids);
-    void refreshWallets();
-  }, [ids, refreshWallets]);
-
-  useEffect(() => {
-    void refreshSelected();
-  }, [refreshSelected]);
-
-  useEffect(() => {
-    if (view === 'controls' || view === 'pilotage') void refreshAudit();
-    if (view === 'pilotage') void refreshActivity();
-  }, [view, refreshAudit, refreshActivity]);
-
-  const all = useMemo(() => [...wallets.values()], [wallets]);
   const total = useMemo(() => all.reduce((s, w) => s + w.balance, 0), [all]);
   const verifiedCount = useMemo(() => all.filter((w) => w.verifiedAt).length, [all]);
   const current = selected ? wallets.get(selected) : undefined;
@@ -89,18 +45,20 @@ export default function App({ api, demo = false, initialIds, onSignOut }: Props)
     setView('wallets');
   }
 
-  /** Après chaque action, tout l'écran est relu depuis l'API : pas d'état qui diverge. */
-  async function refreshAll() {
-    await Promise.all([refreshWallets(), refreshSelected()]);
-  }
-
-  async function runOperation(op: Operation, amount: number, reference: string, toWalletId?: string) {
+  /** [idempotencyKey] : fournie par le formulaire, la même pour une relance de la même saisie */
+  async function runOperation(
+    op: Operation,
+    amount: number,
+    reference: string,
+    toWalletId: string | undefined,
+    idempotencyKey: string,
+  ) {
     if (!current) return;
     const ref = reference || undefined;
-    if (op === 'deposit') await api.deposit(current.id, { amount, reference: ref });
-    if (op === 'withdraw') await api.withdraw(current.id, { amount, reference: ref });
+    if (op === 'deposit') await api.deposit(current.id, { amount, reference: ref }, idempotencyKey);
+    if (op === 'withdraw') await api.withdraw(current.id, { amount, reference: ref }, idempotencyKey);
     if (op === 'transfer' && toWalletId) {
-      await api.transfer({ fromWalletId: current.id, toWalletId, amount, reference: ref });
+      await api.transfer({ fromWalletId: current.id, toWalletId, amount, reference: ref }, idempotencyKey);
     }
     await refreshAll();
   }
@@ -117,8 +75,8 @@ export default function App({ api, demo = false, initialIds, onSignOut }: Props)
     await refreshAll();
   }
 
-  async function refund(transaction: Transaction, input: RefundInput) {
-    await api.refund(transaction.id, input);
+  async function refund(transaction: Transaction, input: RefundInput, idempotencyKey: string) {
+    await api.refund(transaction.id, input, idempotencyKey);
     await refreshAll();
   }
 
@@ -169,8 +127,8 @@ export default function App({ api, demo = false, initialIds, onSignOut }: Props)
                 {current ? (
                   <WalletDetail
                     wallet={current}
-                    ledger={ledger}
-                    history={history}
+                    ledger={detail?.ledger ?? null}
+                    history={detail?.history ?? []}
                     others={all.filter((w) => w.id !== current.id)}
                     names={wallets}
                     onOperation={runOperation}
@@ -187,7 +145,7 @@ export default function App({ api, demo = false, initialIds, onSignOut }: Props)
             </div>
           </>
         ) : view === 'controls' ? (
-          <AuditView events={audit} names={wallets} onRefresh={refreshAudit} />
+          <AuditView events={audit} names={wallets} onRefresh={data.refreshAudit} />
         ) : (
           <PilotageView transactions={activity} audit={audit} />
         )}

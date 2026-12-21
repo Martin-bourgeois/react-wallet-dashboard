@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { IdempotencyKeys } from '../api/idempotency';
 import { formatDate, formatXof } from '../format';
 import type { RefundInput, Transaction, Wallet } from '../types';
 
@@ -6,7 +7,7 @@ interface Props {
   walletId: string;
   transactions: Transaction[];
   names: Map<string, Wallet>;
-  onRefund?: (transaction: Transaction, input: RefundInput) => Promise<void>;
+  onRefund?: (transaction: Transaction, input: RefundInput, idempotencyKey: string) => Promise<void>;
 }
 
 const TYPE: Record<Transaction['type'], string> = {
@@ -19,6 +20,7 @@ const TYPE: Record<Transaction['type'], string> = {
 export function TransactionTable({ walletId, transactions, names, onRefund }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const keys = useRef(new IdempotencyKeys());
 
   if (transactions.length === 0) return <p className="muted">Aucune opération pour l'instant.</p>;
 
@@ -28,8 +30,10 @@ export function TransactionTable({ walletId, transactions, names, onRefund }: Pr
     if (!onRefund) return;
     setBusyId(t.id);
     setError(null);
+    const idempotencyKey = keys.current.keyFor(`${t.id}|${t.amount - t.refundedAmount}`);
     try {
-      await onRefund(t, {});
+      await onRefund(t, {}, idempotencyKey);
+      keys.current.reset();
     } catch (err) {
       setError((err as Error).message);
     } finally {
